@@ -152,7 +152,7 @@ async function extractPage(rawUrl) {
   }
 
   const contentType = response.headers.get("content-type") || "";
-  if (contentType && !/text\\/html|application\\/xhtml\\+xml/i.test(contentType)) {
+  if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) {
     return {
       data: { success: false, error: "Target URL did not return an HTML page", content_type: contentType },
       status: 415,
