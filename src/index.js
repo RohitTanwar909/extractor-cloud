@@ -19,13 +19,13 @@ function json(data, status = 200, extra = {}) {
 }
 
 function isPrivateHost(hostname) {
-  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host === "0.0.0.0" || host === "::" || host === "::1") return true;
 
   // Reject private, loopback, link-local, multicast and reserved IPv4 literals.
   const parts = host.split(".");
-  if (parts.length === 4 && parts.every(p => /^\\d+$/.test(p) && Number(p) <= 255)) {
+  if (parts.length === 4 && parts.every(p => /^\d+$/.test(p) && Number(p) <= 255)) {
     const [a, b] = parts.map(Number);
     if (a === 0 || a === 10 || a === 127 || a >= 224 ||
         (a === 100 && b >= 64 && b <= 127) ||
