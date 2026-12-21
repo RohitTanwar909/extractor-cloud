@@ -53,3 +53,12 @@ The success response preserves the original API shape: `success`, `source`, `pag
 - It cannot bypass authentication, DRM, paywalls, or anti-bot protections.
 - Cloudflare Workers have runtime, memory, and outbound-fetch limits. Test your target domains before relying on the service.
 - URL validation blocks obvious private/local address literals and revalidates redirects. Add authentication, rate limits, and usage controls before exposing a public URL-fetching API.
+
+
+## Recovered original project
+
+The exact original upload is preserved at [recovered-original/webex-main-original.zip](recovered-original/webex-main-original.zip). It contains the original Flask app, app.py, index.html, requirements.txt, Dockerfile, and README. The original archive is kept unchanged; the Cloudflare Worker implementation remains separate in src/worker.py.
+
+## Important Cloudflare fetch limitation
+
+The Cloudflare version preserves the original HTML parsing and JSON response structure, but it cannot use the original requests.get() socket-based network path. It uses the Workers Fetch API instead. If a target site returns HTTP 503 to Cloudflare, that is the target site's response to Cloudflare's outbound request; changing the parser or redeploying the same code will not reliably remove an IP/network block. The original Flask ZIP can still be deployed on a conventional Python host if a target requires the original Requests network path.
