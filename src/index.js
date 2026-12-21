@@ -4,8 +4,8 @@ const HEADERS = {
   "accept-language": "en-US,en;q=0.9",
 };
 
-const VIDEO_EXT = /\\.(mp4|webm|m4v|mov|m3u8|mpd)(?:[?#]|$)/i;
-const IMAGE_EXT = /\\.(jpg|jpeg|png|gif|webp|svg)(?:[?#]|$)/i;
+const VIDEO_EXT = /\.(mp4|webm|m4v|mov|m3u8|mpd)/i;
+const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|svg)(?:[?#].*)?$/i;
 
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data, null, 2), {
