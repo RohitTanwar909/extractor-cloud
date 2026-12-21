@@ -1,0 +1,15 @@
+[project]
+name = "extractor-cloud"
+version = "1.0.0"
+description = "Video URL and metadata extractor on Cloudflare Python Workers"
+requires-python = ">=3.13"
+dependencies = [
+    "flask>=3.1,<4",
+    "beautifulsoup4>=4.13,<5",
+]
+
+[dependency-groups]
+dev = [
+    "workers-py",
+    "workers-runtime-sdk",
+]
