@@ -228,6 +228,15 @@ async function extractPage(rawUrl) {
   const thumbnail = getMeta(metaValues, "og:image", "twitter:image", "twitter:image:src");
   page.thumbnail = absolute(thumbnail, finalUrl);
   page.category = page.categories[0] || null;
+  // Apply page-level metadata to video entries discovered before the metadata tags were parsed.
+  for (const item of videos) {
+    item.thumbnail = item.thumbnail || page.thumbnail;
+    item.title = item.title || page.title;
+    item.description = item.description || page.description;
+    item.category = item.category || page.category;
+    item.categories = [...page.categories];
+    item.tags = [...page.tags];
+  }
 
   const ogVideo = getMeta(metaValues, "og:video", "og:video:url", "og:video:secure_url");
   if (ogVideo) addVideo(videos, ogVideo, finalUrl, page.thumbnail, page.title, page.description, page);
