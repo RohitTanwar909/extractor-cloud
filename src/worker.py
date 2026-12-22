@@ -1,6 +1,6 @@
 from flask import Flask, request, jsonify, Response as FlaskResponse
 from bs4 import BeautifulSoup
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, quote
 import ipaddress
 import json
 import re
@@ -256,7 +256,7 @@ def fetch_html(initial_url):
 
         content_type = response.headers.get("content-type") or ""
         if content_type and not re.search(
-            r"text/html|application/xhtml\\+xml", content_type, re.I
+            r"text/html|application/xhtml\+xml", content_type, re.I
         ):
             raise ExtractorError(
                 "Target URL did not return an HTML page (" + content_type + ")", 415
@@ -273,6 +273,58 @@ def fetch_html(initial_url):
         return html, current_url
 
     raise ExtractorError("Too many redirects", 502)
+
+
+RENDER_FALLBACK_API = "https://webex-3r4h.onrender.com/api/extract?url="
+
+
+def fetch_render_fallback(page_url):
+    """Fallback to the working Flask extractor if Cloudflare receives blocked
+    or incomplete HTML from the target website.
+    """
+    fallback_url = RENDER_FALLBACK_API + quote(page_url, safe="")
+    options = to_js({
+        "method": "GET",
+        "headers": {"Accept": "application/json", "User-Agent": HEADERS["User-Agent"]},
+        "signal": AbortSignal.timeout(55000),
+    }, dict_converter=Object.fromEntries)
+    try:
+        response = run_sync(js_fetch(fallback_url, options))
+        if int(response.status) < 200 or int(response.status) >= 300:
+            return None
+        raw = run_sync(response.text())
+        if len(raw) > MAX_HTML_CHARS:
+            return None
+        data = json.loads(raw)
+        if not isinstance(data, dict) or data.get("success") is not True:
+            return None
+        videos = data.get("videos")
+        if not isinstance(videos, list) or not videos:
+            return None
+        data["source"] = page_url
+        data["count"] = len(videos)
+        data.setdefault("page", {
+            "title": None, "description": None, "thumbnail": None,
+            "category": None, "categories": [], "tags": [],
+        })
+        return data
+    except Exception:
+        return None
+
+
+def extract_with_fallback(page_url):
+    try:
+        result = extract_page(page_url)
+        if result.get("count", 0) > 0:
+            return result
+        fallback = fetch_render_fallback(page_url)
+        return fallback if fallback is not None else result
+    except ExtractorError:
+        fallback = fetch_render_fallback(page_url)
+        if fallback is not None:
+            return fallback
+        raise
+
 
 def extract_page(page_url):
     if not is_public_http_url(page_url):
@@ -493,7 +545,7 @@ def api_extract():
         return jsonify({"success": False, "error": "Invalid URL"}), 400
 
     try:
-        return jsonify(extract_page(url)), 200
+        return jsonify(extract_with_fallback(url)), 200
     except ExtractorError as exc:
         payload = {"success": False, "error": str(exc)}
         if exc.status == 403:
