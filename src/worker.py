@@ -341,8 +341,7 @@ def extract_page(page_url):
     # ordinary <video>/<source> elements. Search scripts and inline page data
     # for media URLs, including JSON-escaped slashes and query-string URLs.
     media_url_pattern = re.compile(
-        r"""(?:(?:https?:)?\\/\\/|https?://)[^\\s]+?"""
-        r"""\\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:\\?[^\\s]*)?""",
+        r"""(?:https?:)?//[^\s"'<>]+?\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:\?[^\s"'<>]*)?""",
         re.I,
     )
 
