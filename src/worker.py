@@ -203,20 +203,34 @@ def fetch_html(initial_url):
         if not is_public_http_url(current_url):
             raise ExtractorError("Invalid or blocked URL/redirect destination", 400)
 
-        options = to_js({
-            "method": "GET",
-            "headers": HEADERS,
-            "redirect": "manual",
-            "signal": AbortSignal.timeout(25000),
-        }, dict_converter=Object.fromEntries)
+        response = None
+        last_error = None
 
-        try:
-            response = run_sync(js_fetch(current_url, options))
-        except Exception as exc:
-            message = str(exc)
-            if "timeout" in message.lower() or "abort" in message.lower():
-                raise ExtractorError("Target website timed out", 504)
-            raise ExtractorError("Unable to fetch webpage: " + message, 502)
+        # Retry transient upstream errors. Persistent bot/IP blocks still require
+        # an allowed upstream/browser-capable fetch service.
+        for attempt in range(3):
+            options = to_js({
+                "method": "GET",
+                "headers": HEADERS,
+                "redirect": "manual",
+                "signal": AbortSignal.timeout(25000),
+            }, dict_converter=Object.fromEntries)
+
+            try:
+                response = run_sync(js_fetch(current_url, options))
+                status = int(response.status)
+                if status not in (408, 425, 429, 500, 502, 503, 504):
+                    break
+                last_error = "Target website returned HTTP " + str(status)
+            except Exception as exc:
+                last_error = str(exc)
+                if attempt == 2:
+                    if "timeout" in last_error.lower() or "abort" in last_error.lower():
+                        raise ExtractorError("Target website timed out", 504)
+                    raise ExtractorError("Unable to fetch webpage: " + last_error, 502)
+
+        if response is None:
+            raise ExtractorError("Unable to fetch webpage: " + (last_error or "unknown fetch error"), 502)
 
         status = int(response.status)
 
@@ -228,14 +242,21 @@ def fetch_html(initial_url):
             continue
 
         if status == 403:
-            raise ExtractorError("Target website returned HTTP 403", 403)
+            raise ExtractorError(
+                "Target website returned HTTP 403; automated access was refused", 403
+            )
 
         if status < 200 or status >= 300:
-            raise ExtractorError("Target website returned HTTP " + str(status), 502)
+            raise ExtractorError(
+                "Target website returned HTTP " + str(status)
+                + " after 3 attempts. The upstream site may be unavailable "
+                + "or blocking requests from this runtime.",
+                502,
+            )
 
         content_type = response.headers.get("content-type") or ""
         if content_type and not re.search(
-            r"text/html|application/xhtml\+xml", content_type, re.I
+            r"text/html|application/xhtml\\+xml", content_type, re.I
         ):
             raise ExtractorError(
                 "Target URL did not return an HTML page (" + content_type + ")", 415
@@ -252,7 +273,6 @@ def fetch_html(initial_url):
         return html, current_url
 
     raise ExtractorError("Too many redirects", 502)
-
 
 def extract_page(page_url):
     if not is_public_http_url(page_url):
