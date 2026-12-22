@@ -337,15 +337,77 @@ def extract_page(page_url):
 
     extract_jsonld(soup, final_url, videos, page)
 
-    attributes = ("data-video", "data-video-url", "data-video-src", "data-src")
+    # Player configuration is often embedded in script tags rather than in
+    # ordinary <video>/<source> elements. Search scripts and inline page data
+    # for media URLs, including JSON-escaped slashes and query-string URLs.
+    media_url_pattern = re.compile(
+        r"""(?:(?:https?:)?\\/\\/|https?://)[^\\s\\"'<>\\\\]+?"""
+        r"""\\.(?:mp4|webm|m4v|mov|m3u8|mpd)(?:\\?[^\\s\\"'<>\\\\]*)?""",
+        re.I,
+    )
+
+    def decode_script_url(value):
+        value = value.strip().strip("\\"' ,;)")
+        value = value.replace(r"\\/", "/")
+        value = value.replace(r"\\u0026", "&").replace(r"\\u003d", "=")
+        value = value.replace("&amp;", "&")
+        if value.startswith("//"):
+            value = "https:" + value
+        return value
+
+    attributes = (
+        "data-video", "data-video-url", "data-video-src", "data-src",
+        "data-file", "data-url", "data-hls", "data-dash",
+    )
     for element in soup.find_all(True):
         for attr in attributes:
             value = element.get(attr)
-            if value and any(ext in value.lower() for ext in VIDEO_EXTENSIONS):
+            if value and (
+                any(ext in value.lower() for ext in VIDEO_EXTENSIONS)
+                or value.startswith(("http://", "https://", "//"))
+            ):
                 add_video(
                     videos, value, final_url, thumbnail,
                     title, description, category, categories, tags
                 )
+
+    for script in soup.find_all("script"):
+        script_text = script.string or script.get_text() or ""
+        for match in media_url_pattern.finditer(script_text):
+            candidate = decode_script_url(match.group(0))
+            add_video(
+                videos, candidate, final_url, thumbnail,
+                title, description, category, categories, tags
+            )
+
+    # Some sites place player data in JSON script blocks or data attributes.
+    media_keys = {
+        "contenturl", "videourl", "video_url", "file", "src",
+        "source", "hls", "dash", "manifest", "playbackurl",
+    }
+
+    def scan_player_data(value, key=None):
+        if isinstance(value, dict):
+            for child_key, child_value in value.items():
+                scan_player_data(child_value, str(child_key).lower())
+        elif isinstance(value, list):
+            for child in value:
+                scan_player_data(child, key)
+        elif isinstance(value, str) and key in media_keys:
+            if any(ext in value.lower() for ext in VIDEO_EXTENSIONS):
+                add_video(
+                    videos, decode_script_url(value), final_url, thumbnail,
+                    title, description, category, categories, tags
+                )
+
+    for script in soup.find_all("script"):
+        raw = script.string or script.get_text() or ""
+        if not raw or len(raw) > 2_000_000:
+            continue
+        try:
+            scan_player_data(json.loads(raw))
+        except Exception:
+            pass
 
     return {
         "success": True,
