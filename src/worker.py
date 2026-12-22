@@ -346,7 +346,7 @@ def extract_page(page_url):
     )
 
     def decode_script_url(value):
-        value = value.strip().strip("\\"' ,;)")
+        value = value.strip().strip(chr(34) + chr(39) + " ,;)")
         value = value.replace(r"\/", "/")
         value = value.replace(r"\u0026", "&").replace(r"\u003d", "=")
         value = value.replace("&amp;", "&")
